@@ -1,0 +1,927 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SkyHigh Crash Game</title>
+    <!-- Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;800&display=swap" rel="stylesheet">
+    
+    <style>
+        :root {
+            --bg-dark: #0f1923;
+            --bg-panel: #1b2733;
+            --primary: #ff4655; /* Red/Orange for crash */
+            --accent: #00e701; /* Green for success */
+            --text-main: #ffffff;
+            --text-muted: #8b9bb4;
+            --border: #2f3f4e;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: 'Inter', sans-serif;
+        }
+
+        body {
+            background-color: var(--bg-dark);
+            color: var(--text-main);
+            height: 100vh;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+        }
+
+        /* --- Header --- */
+        header {
+            height: 60px;
+            background-color: var(--bg-panel);
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0 20px;
+        }
+
+        .logo {
+            font-weight: 800;
+            font-size: 1.5rem;
+            color: var(--text-main);
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .logo i { color: var(--primary); }
+
+        .user-panel {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+        }
+
+        .balance-display {
+            background: rgba(0, 0, 0, 0.3);
+            padding: 5px 15px;
+            border-radius: 4px;
+            font-weight: 600;
+            color: var(--accent);
+        }
+
+        .btn-header {
+            background: transparent;
+            border: 1px solid var(--border);
+            color: var(--text-main);
+            padding: 6px 12px;
+            border-radius: 4px;
+            cursor: pointer;
+            transition: 0.2s;
+            font-size: 0.9rem;
+        }
+
+        .btn-header:hover {
+            background: rgba(255, 255, 255, 0.1);
+        }
+
+        .btn-withdraw {
+            background: var(--primary);
+            border-color: var(--primary);
+        }
+        .btn-withdraw:hover {
+            background: #d63d4a;
+        }
+
+        /* --- Main Layout --- */
+        .container {
+            display: flex;
+            flex: 1;
+            height: calc(100vh - 60px);
+        }
+
+        /* --- Game Area (Left) --- */
+        .game-area {
+            flex: 2;
+            display: flex;
+            flex-direction: column;
+            position: relative;
+            background: radial-gradient(circle at center, #233040 0%, #0f1923 100%);
+        }
+
+        .curve-canvas-container {
+            flex: 1;
+            position: relative;
+            overflow: hidden;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        #multiplier {
+            font-size: 5rem;
+            font-weight: 800;
+            z-index: 2;
+            transition: color 0.2s;
+        }
+
+        .status-text {
+            position: absolute;
+            top: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            font-size: 1.2rem;
+            color: var(--text-muted);
+            background: rgba(0,0,0,0.5);
+            padding: 5px 15px;
+            border-radius: 20px;
+        }
+
+        .controls {
+            height: 120px;
+            background: var(--bg-panel);
+            border-top: 1px solid var(--border);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 20px;
+            padding: 0 20px;
+        }
+
+        .input-group {
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+        }
+
+        .input-group label {
+            font-size: 0.8rem;
+            color: var(--text-muted);
+        }
+
+        .bet-input-wrapper {
+            display: flex;
+            background: var(--bg-dark);
+            border: 1px solid var(--border);
+            border-radius: 4px;
+        }
+
+        .bet-input-wrapper input {
+            background: transparent;
+            border: none;
+            color: white;
+            padding: 10px;
+            width: 120px;
+            text-align: center;
+            font-size: 1.1rem;
+            outline: none;
+        }
+
+        .quick-amount {
+            padding: 0 10px;
+            border-left: 1px solid var(--border);
+            display: flex;
+            align-items: center;
+            gap: 5px;
+        }
+
+        .quick-btn {
+            background: none;
+            border: none;
+            color: var(--text-muted);
+            cursor: pointer;
+            font-size: 0.8rem;
+        }
+        .quick-btn:hover { color: white; }
+
+        .btn-action {
+            width: 200px;
+            height: 60px;
+            border: none;
+            border-radius: 4px;
+            font-size: 1.5rem;
+            font-weight: 800;
+            cursor: pointer;
+            text-transform: uppercase;
+            box-shadow: 0 4px 0 rgba(0,0,0,0.3);
+            transition: 0.1s;
+        }
+
+        .btn-action:active {
+            transform: translateY(4px);
+            box-shadow: none;
+        }
+
+        .btn-bet {
+            background: var(--accent);
+            color: #000;
+        }
+
+        .btn-cashout {
+            background: #f5a623; /* Orange/Yellow */
+            color: #000;
+            animation: pulse 1s infinite;
+        }
+
+        .btn-disabled {
+            background: var(--border);
+            color: var(--text-muted);
+            cursor: not-allowed;
+            pointer-events: none;
+        }
+
+        .crashed-text {
+            color: var(--primary);
+        }
+
+        @keyframes pulse {
+            0% { box-shadow: 0 0 0 0 rgba(245, 166, 35, 0.7); }
+            70% { box-shadow: 0 0 0 10px rgba(245, 166, 35, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(245, 166, 35, 0); }
+        }
+
+        /* --- Sidebar (Right) --- */
+        .sidebar {
+            flex: 1;
+            min-width: 300px;
+            max-width: 400px;
+            background: var(--bg-panel);
+            border-left: 1px solid var(--border);
+            display: flex;
+            flex-direction: column;
+        }
+
+        .tabs {
+            display: flex;
+            border-bottom: 1px solid var(--border);
+        }
+
+        .tab {
+            flex: 1;
+            padding: 15px;
+            text-align: center;
+            cursor: pointer;
+            color: var(--text-muted);
+            font-weight: 600;
+            background: rgba(0,0,0,0.1);
+        }
+
+        .tab.active {
+            color: var(--text-main);
+            border-bottom: 2px solid var(--primary);
+            background: transparent;
+        }
+
+        .bet-history {
+            flex: 1;
+            overflow-y: auto;
+            padding: 10px;
+        }
+
+        .history-item {
+            display: flex;
+            justify-content: space-between;
+            padding: 10px;
+            border-bottom: 1px solid rgba(255,255,255,0.05);
+            font-size: 0.9rem;
+        }
+
+        .history-item.won { border-left: 3px solid var(--accent); }
+        .history-item.lost { border-left: 3px solid var(--primary); }
+
+        .player-name { color: var(--text-muted); }
+        .mult-val { font-weight: 700; }
+        .won .mult-val { color: var(--accent); }
+        .lost .mult-val { color: var(--primary); }
+
+        /* --- Login Overlay --- */
+        #login-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(15, 25, 35, 0.95);
+            z-index: 100;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        .login-box {
+            background: var(--bg-panel);
+            padding: 40px;
+            border-radius: 8px;
+            width: 350px;
+            border: 1px solid var(--border);
+            text-align: center;
+        }
+
+        .login-box h2 { margin-bottom: 20px; }
+        .login-box input {
+            width: 100%;
+            padding: 12px;
+            margin-bottom: 15px;
+            background: var(--bg-dark);
+            border: 1px solid var(--border);
+            color: white;
+            border-radius: 4px;
+        }
+        .login-box button {
+            width: 100%;
+            padding: 12px;
+            background: var(--primary);
+            border: none;
+            color: white;
+            font-weight: bold;
+            border-radius: 4px;
+            cursor: pointer;
+        }
+
+        /* --- Withdrawal Modal --- */
+        #withdraw-modal {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0,0,0,0.8);
+            z-index: 200;
+            display: none; /* Hidden by default */
+            justify-content: center;
+            align-items: center;
+        }
+
+        .modal-content {
+            background: var(--bg-panel);
+            padding: 30px;
+            border-radius: 8px;
+            width: 400px;
+            position: relative;
+            border: 1px solid var(--border);
+            text-align: center;
+        }
+
+        .close-modal {
+            position: absolute;
+            top: 10px;
+            right: 15px;
+            color: var(--text-muted);
+            cursor: pointer;
+            font-size: 1.2rem;
+        }
+
+        .withdraw-steps {
+            margin-top: 20px;
+            text-align: left;
+        }
+
+        .step {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin-bottom: 15px;
+            padding: 10px;
+            background: var(--bg-dark);
+            border-radius: 4px;
+        }
+
+        .success-msg {
+            color: var(--accent);
+            font-size: 1.1rem;
+            margin-top: 20px;
+            display: none;
+            font-weight: 600;
+        }
+
+        /* --- Admin Panel (Hidden) --- */
+        #admin-panel {
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            background: var(--bg-panel);
+            border: 1px solid var(--border);
+            padding: 15px;
+            border-radius: 8px;
+            z-index: 50;
+            display: none; /* Toggle via logic */
+            box-shadow: 0 5px 20px rgba(0,0,0,0.5);
+        }
+        
+        #admin-panel h4 { margin-bottom: 10px; color: var(--text-muted); font-size: 0.8rem; text-transform: uppercase;}
+        
+        .admin-toggle {
+            position: fixed;
+            bottom: 10px;
+            right: 10px;
+            font-size: 0.7rem;
+            color: var(--text-muted);
+            cursor: pointer;
+            opacity: 0.3;
+        }
+        .admin-toggle:hover { opacity: 1; }
+
+    </style>
+</head>
+<body>
+
+    <!-- Login Screen -->
+    <div id="login-overlay">
+        <div class="login-box">
+            <div class="logo" style="justify-content: center; margin-bottom: 20px;">
+                <i class="fa-solid fa-plane-departure"></i> SkyHigh
+            </div>
+            <h2>Login</h2>
+            <input type="text" id="username-input" placeholder="Username" autocomplete="off">
+            <input type="number" id="deposit-input" placeholder="Initial Deposit ($)" value="1000">
+            <button onclick="app.login()">Start Playing</button>
+            <p style="margin-top:15px; font-size: 0.8rem; color: var(--text-muted);">Secure Local Storage Login</p>
+        </div>
+    </div>
+
+    <!-- Withdrawal Modal -->
+    <div id="withdraw-modal">
+        <div class="modal-content">
+            <span class="close-modal" onclick="app.toggleWithdraw(false)">&times;</span>
+            <h2>Withdraw Funds</h2>
+            <p style="color:var(--text-muted); margin-top: 5px;">Transfer winnings to your bank account.</p>
+            
+            <div class="input-group" style="margin: 20px 0;">
+                <label>Amount ($)</label>
+                <div class="bet-input-wrapper">
+                    <input type="number" id="withdraw-amount" value="100">
+                    <div class="quick-amount">
+                        <button class="quick-btn" onclick="app.maxWithdraw()">MAX</button>
+                    </div>
+                </div>
+            </div>
+
+            <button class="btn-bet" style="width:100%; border:none; padding: 15px; font-size: 1rem;" onclick="app.processWithdraw()">Confirm Withdrawal</button>
+            
+            <div id="withdraw-success" class="success-msg">
+                <i class="fa-solid fa-check-circle"></i> Success! <br>
+                <span style="font-size: 0.9rem; color: white; font-weight: 400;">Funds will be delivered within 3 hours.</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Admin Toggle -->
+    <div class="admin-toggle" onclick="document.getElementById('admin-panel').style.display = document.getElementById('admin-panel').style.display === 'block' ? 'none' : 'block'">
+        [ Admin Control ]
+    </div>
+
+    <!-- Admin Panel -->
+    <div id="admin-panel">
+        <h4>Admin Controls</h4>
+        <div class="input-group">
+            <label>Force Crash Point (x)</label>
+            <div class="bet-input-wrapper">
+                <input type="number" id="admin-crash-point" placeholder="e.g. 1.50" step="0.01">
+            </div>
+            <small style="color:var(--text-muted); font-size:0.7rem; margin-top:5px;">Leave empty for Random</small>
+        </div>
+    </div>
+
+    <!-- Main App -->
+    <header>
+        <div class="logo">
+            <i class="fa-solid fa-plane-departure"></i> SkyHigh
+        </div>
+        <div class="user-panel" id="user-panel" style="display: none;">
+            <div class="balance-display">
+                $<span id="balance">0.00</span>
+            </div>
+            <button class="btn-header btn-withdraw" onclick="app.toggleWithdraw(true)">Withdraw</button>
+            <button class="btn-header" onclick="app.logout()">Logout</button>
+        </div>
+    </header>
+
+    <div class="container">
+        <!-- Game Section -->
+        <main class="game-area">
+            <div class="curve-canvas-container">
+                <div class="status-text" id="game-status">Preparing Round...</div>
+                <div id="multiplier">1.00x</div>
+            </div>
+            
+            <div class="controls">
+                <div class="input-group">
+                    <label>Bet Amount</label>
+                    <div class="bet-input-wrapper">
+                        <input type="number" id="bet-amount" value="10">
+                        <div class="quick-amount">
+                            <button class="quick-btn" onclick="app.setBet(0.5)">1/2</button>
+                            <button class="quick-btn" onclick="app.setBet(2)">2x</button>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="input-group">
+                    <label>Auto Cashout (Optional)</label>
+                    <div class="bet-input-wrapper">
+                        <input type="number" id="auto-cashout" placeholder="2.00" step="0.1">
+                    </div>
+                </div>
+
+                <button id="main-btn" class="btn-action btn-bet" onclick="app.handleMainClick()">BET</button>
+            </div>
+        </main>
+
+        <!-- Sidebar Section -->
+        <aside class="sidebar">
+            <div class="tabs">
+                <div class="tab active">All Bets</div>
+                <div class="tab">My Bets</div>
+            </div>
+            <div class="bet-history" id="all-bets-list">
+                <!-- Javascript will populate this -->
+            </div>
+        </aside>
+    </div>
+
+    <script>
+        class GameApp {
+            constructor() {
+                // Game State
+                this.user = null;
+                this.balance = 0;
+                this.currentBet = 0;
+                this.isGameRunning = false;
+                this.isBetPlaced = false;
+                this.multiplier = 1.00;
+                this.crashPoint = 0;
+                this.history = [];
+                this.animationId = null;
+                
+                // Configuration
+                this.speed = 0.01;
+                this.adminForcedCrash = null;
+
+                // Simulated Players for "All Bets"
+                this.fakeNames = ["Lucky7", "CryptoKing", "SkyWalker", "Winner99", "JetSet", "MoonShot", "Hodler", "Whale01", "BetMaster", "AceHigh"];
+                
+                this.init();
+            }
+
+            init() {
+                this.checkLogin();
+                this.generateFakeHistory();
+                this.startFakeBettingLoop();
+            }
+
+            // --- Authentication ---
+            checkLogin() {
+                const storedUser = localStorage.getItem('skyhigh_user');
+                if (storedUser) {
+                    const data = JSON.parse(storedUser);
+                    this.user = data.username;
+                    this.balance = parseFloat(data.balance);
+                    this.updateUI();
+                    document.getElementById('login-overlay').style.display = 'none';
+                    document.getElementById('user-panel').style.display = 'flex';
+                } else {
+                    document.getElementById('login-overlay').style.display = 'flex';
+                }
+            }
+
+            login() {
+                const username = document.getElementById('username-input').value;
+                const deposit = parseFloat(document.getElementById('deposit-input').value);
+
+                if (!username || isNaN(deposit) || deposit <= 0) {
+                    alert("Please enter a valid username and deposit amount.");
+                    return;
+                }
+
+                this.user = username;
+                this.balance = deposit;
+                
+                // Save to local storage
+                localStorage.setItem('skyhigh_user', JSON.stringify({
+                    username: this.user,
+                    balance: this.balance
+                }));
+
+                document.getElementById('login-overlay').style.display = 'none';
+                document.getElementById('user-panel').style.display = 'flex';
+                this.updateUI();
+            }
+
+            logout() {
+                localStorage.removeItem('skyhigh_user');
+                location.reload();
+            }
+
+            updateUI() {
+                document.getElementById('balance').innerText = this.balance.toFixed(2);
+            }
+
+            saveBalance() {
+                if (this.user) {
+                    localStorage.setItem('skyhigh_user', JSON.stringify({
+                        username: this.user,
+                        balance: this.balance
+                    }));
+                }
+            }
+
+            // --- Game Logic ---
+
+            handleMainClick() {
+                if (!this.isGameRunning) {
+                    this.placeBet();
+                } else {
+                    this.cashOut();
+                }
+            }
+
+            placeBet() {
+                const betInput = document.getElementById('bet-amount');
+                const amount = parseFloat(betInput.value);
+
+                if (isNaN(amount) || amount <= 0) {
+                    this.showToast("Invalid bet amount");
+                    return;
+                }
+                if (amount > this.balance) {
+                    this.showToast("Insufficient balance");
+                    return;
+                }
+
+                // Deduct balance
+                this.balance -= amount;
+                this.currentBet = amount;
+                this.isBetPlaced = true;
+                this.updateUI();
+                this.saveBalance();
+
+                // Update UI state
+                const btn = document.getElementById('main-btn');
+                btn.innerText = "WAITING...";
+                btn.classList.add('btn-disabled');
+                
+                document.getElementById('game-status').innerText = "Bet Placed. Starting soon...";
+            }
+
+            startRound() {
+                this.isGameRunning = true;
+                this.multiplier = 1.00;
+                this.speed = 0.01;
+                
+                // Determine crash point (Admin override or Random)
+                const adminInput = document.getElementById('admin-crash-point').value;
+                if (adminInput && parseFloat(adminInput) > 1.00) {
+                    this.crashPoint = parseFloat(adminInput);
+                } else {
+                    // Random crash point algorithm (weighted towards lower numbers)
+                    // Simple version: 1% instant crash, otherwise random distribution
+                    const r = Math.random();
+                    if (r < 0.03) this.crashPoint = 1.00;
+                    else this.crashPoint = (Math.random() * 5) + 1.00; // Random between 1.00 and 6.00 for demo
+                    
+                    // Occasional high multiplier for excitement
+                    if (Math.random() > 0.9) this.crashPoint = (Math.random() * 20) + 5.00;
+                }
+
+                document.getElementById('game-status').innerText = "Flight in progress...";
+                
+                const multiplierEl = document.getElementById('multiplier');
+                multiplierEl.classList.remove('crashed-text');
+                multiplierEl.style.color = "white";
+
+                // Button State
+                const btn = document.getElementById('main-btn');
+                
+                if (this.isBetPlaced) {
+                    btn.innerText = "CASH OUT";
+                    btn.className = "btn-action btn-cashout";
+                    btn.classList.remove('btn-disabled');
+                } else {
+                    btn.innerText = "WAITING...";
+                    btn.className = "btn-action btn-disabled";
+                }
+
+                this.gameLoop();
+            }
+
+            gameLoop() {
+                if (!this.isGameRunning) return;
+
+                // Exponential growth simulation
+                this.multiplier += this.speed;
+                this.speed += 0.0005; // Accelerate
+
+                document.getElementById('multiplier').innerText = this.multiplier.toFixed(2) + 'x';
+
+                // Check Auto Cashout
+                if (this.isBetPlaced) {
+                    const autoVal = parseFloat(document.getElementById('auto-cashout').value);
+                    if (autoVal && this.multiplier >= autoVal) {
+                        this.cashOut();
+                    }
+                }
+
+                // Check Crash
+                if (this.multiplier >= this.crashPoint) {
+                    this.crash();
+                } else {
+                    this.animationId = requestAnimationFrame(() => this.gameLoop());
+                }
+            }
+
+            crash() {
+                this.isGameRunning = false;
+                cancelAnimationFrame(this.animationId);
+
+                const el = document.getElementById('multiplier');
+                el.innerText = this.crashPoint.toFixed(2) + 'x';
+                el.classList.add('crashed-text');
+                document.getElementById('game-status').innerText = "CRASHED!";
+
+                // Handle User Loss
+                if (this.isBetPlaced) {
+                    this.addHistoryItem(this.user, this.currentBet, this.crashPoint, false);
+                    this.isBetPlaced = false;
+                    this.currentBet = 0;
+                }
+
+                // Reset Button
+                const btn = document.getElementById('main-btn');
+                btn.innerText = "BET";
+                btn.className = "btn-action btn-bet";
+                btn.classList.remove('btn-disabled');
+
+                // Start next round after delay
+                setTimeout(() => this.startRound(), 3000);
+            }
+
+            cashOut() {
+                if (!this.isBetPlaced) return;
+
+                const winAmount = this.currentBet * this.multiplier;
+                this.balance += winAmount;
+                this.updateUI();
+                this.saveBalance();
+
+                // Show visual feedback
+                const btn = document.getElementById('main-btn');
+                btn.innerText = `WON $${winAmount.toFixed(2)}`;
+                btn.classList.add('btn-disabled');
+                btn.classList.remove('btn-cashout');
+                btn.style.background = 'var(--accent)';
+
+                this.addHistoryItem(this.user, this.currentBet, this.multiplier, true);
+                
+                this.isBetPlaced = false;
+                this.currentBet = 0;
+            }
+
+            // --- Simulated "Live" Feed ---
+            
+            generateFakeHistory() {
+                const list = document.getElementById('all-bets-list');
+                list.innerHTML = '';
+                
+                // Initial dummy data
+                for(let i=0; i<10; i++) {
+                    const name = this.fakeNames[Math.floor(Math.random() * this.fakeNames.length)];
+                    const mult = (Math.random() * 3 + 1).toFixed(2);
+                    const won = Math.random() > 0.4;
+                    const bet = Math.floor(Math.random() * 50) + 10;
+                    this.addHistoryItem(name, bet, mult, won, true);
+                }
+            }
+
+            startFakeBettingLoop() {
+                // Periodically add bets from "other players"
+                setInterval(() => {
+                    if (this.isGameRunning) {
+                        // Chance to cash out while flying
+                        if (Math.random() > 0.5) {
+                            const name = this.fakeNames[Math.floor(Math.random() * this.fakeNames.length)];
+                            const bet = Math.floor(Math.random() * 100) + 10;
+                            // Cashout at current multiplier roughly
+                            const cashoutMult = Math.max(1.01, this.multiplier - (Math.random() * 0.1));
+                            this.addHistoryItem(name, bet, cashoutMult, true);
+                        }
+                    }
+                }, 800);
+
+                // Periodically add new bets (at start of round simulation)
+                // We'll hook this into the startRound logic visually by just spamming
+                // entries occasionally to look like "Pre-round" bets
+            }
+
+            addHistoryItem(name, bet, mult, won, prepend = true) {
+                const list = document.getElementById('all-bets-list');
+                const item = document.createElement('div');
+                item.className = `history-item ${won ? 'won' : 'lost'}`;
+                
+                const winAmount = (bet * mult).toFixed(2);
+                
+                item.innerHTML = `
+                    <div>
+                        <div class="player-name">${name}</div>
+                        <div style="font-size:0.8rem; color:#666;">Bet: $${bet}</div>
+                    </div>
+                    <div class="mult-val">
+                        ${won ? '<i class="fa-solid fa-arrow-trend-up"></i>' : '<i class="fa-solid fa-xmark"></i>'}
+                        ${won ? winAmount : (mult.toFixed(2) + 'x')}
+                    </div>
+                `;
+
+                if (prepend) list.prepend(item);
+                else list.appendChild(item);
+
+                // Keep list clean
+                if (list.children.length > 50) list.lastChild.remove();
+            }
+
+            // --- Withdrawal Logic ---
+
+            toggleWithdraw(show) {
+                const modal = document.getElementById('withdraw-modal');
+                const successMsg = document.getElementById('withdraw-success');
+                const inputField = document.getElementById('withdraw-amount');
+                
+                // Reset state when opening
+                if (show) {
+                    modal.style.display = 'flex';
+                    successMsg.style.display = 'none';
+                    inputField.value = Math.min(100, this.balance).toFixed(0); // Default suggestion
+                } else {
+                    modal.style.display = 'none';
+                }
+            }
+
+            maxWithdraw() {
+                document.getElementById('withdraw-amount').value = this.balance.toFixed(2);
+            }
+
+            processWithdraw() {
+                const amount = parseFloat(document.getElementById('withdraw-amount').value);
+                
+                if (isNaN(amount) || amount <= 0) {
+                    alert("Please enter a valid amount.");
+                    return;
+                }
+                if (amount > this.balance) {
+                    alert("Insufficient balance.");
+                    return;
+                }
+
+                // Deduct logic
+                this.balance -= amount;
+                this.updateUI();
+                this.saveBalance();
+
+                // Show success message (Simulated Page interaction)
+                const successMsg = document.getElementById('withdraw-success');
+                const btn = document.querySelector('#withdraw-modal .btn-bet');
+                
+                btn.style.display = 'none'; // Hide button
+                successMsg.style.display = 'block'; // Show message
+
+                // Auto close after 4 seconds
+                setTimeout(() => {
+                    this.toggleWithdraw(false);
+                    btn.style.display = 'block'; // Reset for next time
+                }, 4000);
+            }
+
+            // --- Utilities ---
+            setBet(multiplier) {
+                const input = document.getElementById('bet-amount');
+                let val = parseFloat(input.value) || 0;
+                val = val * multiplier;
+                input.value = val.toFixed(2);
+            }
+
+            showToast(msg) {
+                const toast = document.createElement('div');
+                toast.innerText = msg;
+                toast.style.position = 'fixed';
+                toast.style.bottom = '100px';
+                toast.style.left = '50%';
+                toast.style.transform = 'translateX(-50%)';
+                toast.style.background = 'rgba(255, 70, 85, 0.9)';
+                toast.style.color = 'white';
+                toast.style.padding = '10px 20px';
+                toast.style.borderRadius = '5px';
+                toast.style.zIndex = '1000';
+                document.body.appendChild(toast);
+                setTimeout(() => toast.remove(), 2000);
+            }
+        }
+
+        // Initialize App
+        const app = new GameApp();
+
+        // Start the first round loop after a brief delay
+        setTimeout(() => app.startRound(), 1000);
+
+    </script>
+</body>
+</html>

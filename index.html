@@ -1,0 +1,893 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MERN Crash Game Prototype</title>
+    <!-- Tailwind CSS -->
+<script src="https://cdn.tailwindcss.com"></script>
+    
+<!-- React & ReactDOM -->
+<script crossorigin src="https://unpkg.com/react@18/umd/react.development.js"></script>
+<script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+    
+<!-- Babel for JSX -->
+<script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>   
+
+<script src="https://js.paystack.co/v1/inline.js"></script> 
+    
+<!-- FontAwesome -->    
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">    
+
+<!-- Custom Styles & Animations -->    
+<style>    
+    body {    
+        background-color: #0f172a; /* Slate 900 */    
+        color: #e2e8f0;    
+        font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;    
+        overflow-x: hidden;    
+    }    
+
+    /* Custom Scrollbar */    
+    ::-webkit-scrollbar {    
+        width: 8px;    
+    }    
+    ::-webkit-scrollbar-track {    
+        background: #1e293b;    
+    }    
+    ::-webkit-scrollbar-thumb {    
+        background: #475569;    
+        border-radius: 4px;    
+    }    
+
+    /* Animations */    
+    @keyframes pulse-red {    
+        0% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.7); }    
+        70% { box-shadow: 0 0 0 10px rgba(239, 68, 68, 0); }    
+        100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); }    
+    }    
+    .animate-crash {    
+        animation: pulse-red 1s infinite;    
+    }    
+
+    @keyframes slide-in {    
+        from { transform: translateY(20px); opacity: 0; }    
+        to { transform: translateY(0); opacity: 1; }    
+    }    
+    .slide-in {    
+        animation: slide-in 0.3s ease-out forwards;    
+    }    
+
+    /* Graph Canvas */    
+    canvas {    
+        width: 100%;    
+        height: 100%;    
+    }    
+</style>
+
+</head>    
+<body>    <div id="root"></div>    
+
+<script type="text/babel">    
+    /*******************************************************    
+     * 1. CONFIGURATION & ENV VARIABLES (Simulating .env)    
+     *******************************************************/    
+    const ENV = {    
+        PAYSTACK_PUBLIC_KEY: "pk_live_74fe195e0128d2edb7e68d286d51ffd7d09c9592",
+        JWT_SECRET: "super_secret_jwt_key",    
+        MONGO_URI: "mongodb+srv://raphachegekamunu:41831655@cluster0.ddv4ceq.mongodb.net/CRASHINGAME?retryWrites=true&w=majority",    
+        API_DELAY: 500 // Simulate network latency    
+    };    
+
+    /*******************************************************    
+     * 2. BACKEND SIMULATION (Node/Express/MongoDB Logic)    
+     *     
+     * In a real MERN app, this code would live on the server.    
+     *******************************************************/    
+        
+    // --- Utils: Provably Fair Logic ---    
+    class GameCrypto {    
+        static generateHash(seed) {    
+            // Simple hash simulation for demo (In production, use SHA-256)    
+            let hash = 0;    
+            for (let i = 0; i < seed.length; i++) {    
+                const char = seed.charCodeAt(i);    
+                hash = ((hash << 5) - hash) + char;    
+                hash = hash & hash;    
+            }    
+            return Math.abs(hash).toString(16);    
+        }    
+
+        static getCrashPointFromHash(hash) {    
+            // Algorithm to convert hash to a crash multiplier (0.00x to infinity)    
+            // This is a simplified version of the standard "EOS" crash algorithm    
+            const h = parseInt(hash.substring(0, 8), 16);    
+            const e = Math.pow(2, 32);    
+            const result = (100 * e - h) / (e - h);                
+            // House edge adjustment and formatting    
+            if (result < 1) return 1.00;    
+            return parseFloat(Math.floor(result * 100) / 100);    
+        }    
+    }    
+
+    // --- Database Model: User (MongoDB Schema Simulation) ---    
+    class UserModel {    
+        constructor() {    
+            // Initialize localStorage if empty    
+            if (!localStorage.getItem('crash_users')) {    
+                localStorage.setItem('crash_users', JSON.stringify({}));    
+            }    
+        }    
+
+        findUserByPhone(phone) {    
+            const users = JSON.parse(localStorage.getItem('crash_users'));    
+            return users[phone] || null;    
+        }    
+
+        createUser(phone) {    
+            const users = JSON.parse(localStorage.getItem('crash_users'));    
+            const newUser = {    
+                phone: phone,    
+                balance: 0,    
+                isLoggedIn: true,    
+                betHistory: []    
+            };    
+            users[phone] = newUser;    
+            localStorage.setItem('crash_users', JSON.stringify(users));    
+            return newUser;    
+        }    
+
+        updateBalance(phone, amount) {    
+            const users = JSON.parse(localStorage.getItem('crash_users'));    
+            if (users[phone]) {    
+                users[phone].balance += amount;    
+                localStorage.setItem('crash_users', JSON.stringify(users));    
+                return users[phone].balance;    
+            }    
+            return 0;    
+        }    
+
+        getBalance(phone) {    
+            const user = this.findUserByPhone(phone);    
+            return user ? user.balance : 0;    
+        }    
+    }    
+
+    // --- Controller: Game Engine ---    
+    class GameController {    
+        constructor() {    
+            this.userModel = new UserModel();    
+            this.currentRound = {    
+                id: null,    
+                seed: null,    
+                hash: null,    
+                crashPoint: 1.00,    
+                status: 'IDLE', // IDLE, PREPARING, RUNNING, CRASHED    
+                bets: []    
+            };    
+        }    
+
+        // Initiate a new round    
+        startNewRound() {    
+            const seed = Math.random().toString(36).substring(7);    
+            const hash = GameCrypto.generateHash(seed);    
+            const crashPoint = GameCrypto.getCrashPointFromHash(hash);    
+
+            this.currentRound = {    
+                id: Date.now(),    
+                seed,    
+                hash,    
+                crashPoint,    
+                status: 'PREPARING',    
+                startTime: Date.now() + 5000, // 5 seconds to place bets    
+                bets: []    
+            };    
+
+            return this.currentRound;    
+        }    
+
+        // Place a bet    
+        placeBet(phone, amount) {    
+            const currentBalance = this.userModel.getBalance(phone);    
+            if (currentBalance < amount) {    
+                throw new Error("Insufficient funds");    
+            }    
+
+            // Deduct balance (Commit transaction)    
+            this.userModel.updateBalance(phone, -amount);    
+
+            // Add bet to current round    
+            this.currentRound.bets.push({    
+                phone,    
+                amount,    
+                cashedOutAt: null,    
+                status: 'ACTIVE' // ACTIVE, WON, LOST    
+            });    
+
+            return { success: true, newBalance: this.userModel.getBalance(phone) };    
+        }    
+
+        // Cash out    
+        cashOut(phone, currentMultiplier) {    
+            const betIndex = this.currentRound.bets.findIndex(b => b.phone === phone && b.status === 'ACTIVE');                
+            if (betIndex === -1) return { success: false, message: "No active bet" };    
+
+            const bet = this.currentRound.bets[betIndex];    
+            const winAmount = bet.amount * currentMultiplier;    
+
+            bet.status = 'WON';    
+            bet.cashedOutAt = currentMultiplier;    
+
+            // Add winnings to wallet    
+            this.userModel.updateBalance(phone, winAmount);    
+
+            return { success: true, winAmount, newBalance: this.userModel.getBalance(phone) };    
+        }    
+
+        // Resolve round (Called when crash happens)    
+        resolveRound() {    
+            this.currentRound.status = 'CRASHED';    
+            // Mark all active bets as LOST    
+            this.currentRound.bets.forEach(bet => {    
+                if (bet.status === 'ACTIVE') {    
+                    bet.status = 'LOST';    
+                }    
+            });    
+            return this.currentRound;    
+        }    
+    }    
+
+    // --- Controller: Payment (Paystack Mock) ---    
+class PaymentController {
+    static processDeposit(phone, amount) {
+        return new Promise((resolve, reject) => {
+            const handler = PaystackPop.setup({
+                key: ENV.PAYSTACK_PUBLIC_KEY, 
+                email: phone + "@crashgame.com", 
+                amount: amount * 100, 
+                currency: "KES", 
+                callback: function(response) {
+                    resolve({
+                        success: true,
+                        reference: response.reference
+                    });
+                },
+                onClose: function() {
+                    reject({ success: false });
+                }
+            });
+
+            handler.openIframe();
+        });
+    }
+}
+
+    // Instantiating the "Server" Side    
+    const db = new UserModel();    
+    const gameEngine = new GameController();    
+
+
+    /*******************************************************    
+     * 3. FRONTEND (React + Tailwind)    
+     *******************************************************/    
+
+    const { useState, useEffect, useRef, useMemo } = React;    
+
+    // --- Components ---    
+
+    // 1. Authentication Screen (Phone Login)    
+    const AuthScreen = ({ onLogin }) => {    
+        const [phone, setPhone] = useState('');    
+        const [otp, setOtp] = useState('');    
+        const [step, setStep] = useState(1); // 1: Phone, 2: OTP    
+        const [loading, setLoading] = useState(false);    
+
+        const handleSendOtp = (e) => {    
+            e.preventDefault();    
+            setLoading(true);    
+            // Simulate API Call    
+            setTimeout(() => {    
+                setLoading(false);    
+                setStep(2);    
+                alert(`[SMS SIMULATION] Your OTP code is: 1234`);    
+            }, 1000);    
+        };    
+
+        const handleVerifyOtp = (e) => {    
+            e.preventDefault();    
+            setLoading(true);    
+            setTimeout(() => {    
+                setLoading(false);    
+                let user = db.findUserByPhone(phone);    
+                if (!user) user = db.createUser(phone);
+                
+                // PERSISTENCE: Save to localStorage
+                localStorage.setItem('crash_game_user', JSON.stringify(user));
+                
+                onLogin(user);    
+            }, 1000);    
+        };    
+
+        return (    
+            <div className="min-h-screen flex items-center justify-center bg-slate-900 p-4">    
+                <div className="bg-slate-800 p-8 rounded-2xl shadow-2xl w-full max-w-md border border-slate-700 slide-in">    
+                    <div className="text-center mb-8">    
+                        <i className="fa-solid fa-rocket text-5xl text-indigo-500 mb-4"></i>    
+                        <h1 className="text-3xl font-bold text-white">CrashGame</h1>    
+                        <p className="text-slate-400 mt-2">Provably Fair • Fast Payouts</p>    
+                    </div>    
+
+                    {step === 1 ? (    
+                        <form onSubmit={handleSendOtp}>    
+                            <label className="block text-slate-300 text-sm font-bold mb-2">Phone Number</label>    
+                            <div className="relative">    
+                                <span className="absolute left-3 top-3 text-slate-500"><i className="fa-solid fa-phone"></i></span>    
+                                <input     
+                                    type="tel"     
+                                    className="w-full bg-slate-900 text-white pl-10 pr-4 py-3 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 border border-slate-700"    
+                                    placeholder="+1 (555) 000-0000"    
+                                    value={phone}    
+                                    onChange={(e) => setPhone(e.target.value)}    
+                                    required    
+                                />    
+                            </div>    
+                            <button type="submit" disabled={loading} className="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3 rounded-lg mt-6 transition-colors flex justify-center items-center">    
+                                {loading ? <i className="fa-solid fa-circle-notch fa-spin"></i> : "Continue"}    
+                            </button>    
+                        </form>    
+                    ) : (    
+                        <form onSubmit={handleVerifyOtp}>    
+                            <label className="block text-slate-300 text-sm font-bold mb-2">Enter OTP (Simulated: 1234)</label>    
+                            <input     
+                                type="text"     
+                                className="w-full bg-slate-900 text-white text-center text-2xl tracking-widest py-3 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 border border-slate-700"    
+                                placeholder="----"    
+                                maxLength={4}    
+                                value={otp}    
+                                onChange={(e) => setOtp(e.target.value)}    
+                                required    
+                            />    
+                            <button type="submit" disabled={loading} className="w-full bg-green-600 hover:bg-green-700 text-white font-bold py-3 rounded-lg mt-6 transition-colors flex justify-center items-center">    
+                                {loading ? <i className="fa-solid fa-circle-notch fa-spin"></i> : "Log In"}    
+                            </button>    
+                            <p className="text-center text-sm text-slate-500 mt-4 cursor-pointer hover:text-slate-300" onClick={() => setStep(1)}>    
+                                Change Number    
+                            </p>    
+                        </form>    
+                    )}    
+                </div>    
+            </div>    
+        );    
+    };    
+
+    // 2. Game Canvas Component    
+    const GameGraph = ({ multiplier, status, crashPoint }) => {    
+        const canvasRef = useRef(null);    
+            
+        useEffect(() => {    
+            const canvas = canvasRef.current;    
+            const ctx = canvas.getContext('2d');    
+            const width = canvas.width;    
+            const height = canvas.height;    
+
+            // Clear canvas    
+            ctx.clearRect(0, 0, width, height);    
+
+            // Coordinate System Setup    
+            const padding = 40;    
+            const drawWidth = width - padding;    
+            const drawHeight = height - padding;    
+
+            // Draw Grid    
+            ctx.strokeStyle = '#334155';    
+            ctx.lineWidth = 1;    
+            ctx.beginPath();    
+            // Horizontal lines    
+            for(let i=0; i<5; i++) {    
+                const y = height - padding - (i * (drawHeight/4));    
+                ctx.moveTo(padding, y);    
+                ctx.lineTo(width, y);    
+            }    
+            // Vertical lines    
+            for(let i=0; i<5; i++) {    
+                const x = padding + (i * (drawWidth/4));    
+                ctx.moveTo(x, height - padding);    
+                ctx.lineTo(x, 0);    
+            }    
+            ctx.stroke();    
+
+            // Draw Curve    
+            ctx.beginPath();    
+            ctx.strokeStyle = status === 'CRASHED' ? '#ef4444' : '#10b981'; // Red if crash, Green if running    
+            ctx.lineWidth = 4;    
+            ctx.lineCap = 'round';    
+                
+            // We simulate a curve based on multiplier    
+            // X axis represents time (0 to 10s roughly for visual), Y axis represents multiplier    
+            // Logic: y = x^2 roughly    
+                
+            const maxTime = 10; // visual duration scaling    
+            const progress = Math.min(Math.log(multiplier) / 3, 1); // Logarithmic scaling for visual    
+                
+            ctx.moveTo(padding, height - padding);    
+                
+            // Bezier curve for smooth growth    
+            const endX = padding + (progress * drawWidth);    
+            const endY = height - padding - (progress * drawHeight);    
+                
+            ctx.quadraticCurveTo(padding, height - padding, endX, endY);    
+            ctx.stroke();    
+
+            // Draw Dot at current position    
+            ctx.fillStyle = status === 'CRASHED' ? '#ef4444' : '#10b981';    
+            ctx.beginPath();    
+            ctx.arc(endX, endY, 6, 0, Math.PI * 2);    
+            ctx.fill();    
+                
+            // Draw Glow    
+            ctx.shadowColor = status === 'CRASHED' ? '#ef4444' : '#10b981';    
+            ctx.shadowBlur = 20;    
+            ctx.stroke();    
+            ctx.shadowBlur = 0; // Reset    
+
+        }, [multiplier, status, crashPoint]);    
+
+        return (    
+            <div className="relative w-full h-64 bg-slate-800 rounded-t-lg border-b-2 border-slate-700 overflow-hidden">    
+                <canvas ref={canvasRef} width={800} height={400} className="w-full h-full object-cover"></canvas>    
+                    
+                {/* Center Overlay Text */}    
+                <div className="absolute inset-0 flex items-center justify-center pointer-events-none">    
+                    <div className={`text-6xl font-black tracking-tighter ${status === 'CRASHED' ? 'text-red-500' : 'text-white'} drop-shadow-lg`}>    
+                        {status === 'CRASHED' ? `${crashPoint.toFixed(2)}x` : `${multiplier.toFixed(2)}x`}    
+                    </div>    
+                </div>    
+
+                {/* Status Badge */}    
+                <div className="absolute top-4 left-4">    
+                    <span className={`px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wide     
+                        ${status === 'IDLE' ? 'bg-slate-600 text-white' :     
+                          status === 'PREPARING' ? 'bg-yellow-600 text-white' :     
+                          status === 'CRASHED' ? 'bg-red-600 text-white' : 'bg-green-600 text-white'}`}>    
+                        {status}    
+                    </span>    
+                </div>    
+            </div>    
+        );    
+    };    
+
+    // 3. Main Game Dashboard    
+    const Dashboard = ({ user, onLogout }) => {    
+        // --- Game State ---    
+        const [gameState, setGameState] = useState({    
+            status: 'IDLE', // IDLE, PREPARING, RUNNING, CRASHED    
+            multiplier: 1.00,    
+            crashPoint: 0,    
+            hash: '...'    
+        });    
+
+        const [betAmount, setBetAmount] = useState(100);    
+        const [currentBet, setCurrentBet] = useState(null); // If user has bet this round    
+        const [balance, setBalance] = useState(user.balance);    
+        const [history, setHistory] = useState([]);    
+        
+        // Deposit/Withdraw States
+        const [showDeposit, setShowDeposit] = useState(false);    
+        const [depositAmount, setDepositAmount] = useState(0);    
+        const [showWithdraw, setShowWithdraw] = useState(false);    
+        const [withdrawAmount, setWithdrawAmount] = useState(0);    
+
+        // Bot/Other Players State
+        const [botBets, setBotBets] = useState([]);    
+            
+        // Refs to manage timers and animation frames    
+        const intervalRef = useRef(null);    
+        const animationRef = useRef(null);    
+        const roundStartRef = useRef(null);    
+
+        // --- Game Loop Logic ---    
+
+        const startRound = () => {    
+            // Backend Logic: Init round    
+            const roundData = gameEngine.startNewRound();    
+                
+            setGameState({    
+                status: 'PREPARING',    
+                multiplier: 1.00,    
+                crashPoint: roundData.crashPoint,    
+                hash: roundData.hash    
+            });    
+                
+            setCurrentBet(null);    
+            generateBotBets(); // Generate fresh bots for new round
+
+            // Wait 5 seconds before flying    
+            setTimeout(() => {    
+                setGameState(prev => ({ ...prev, status: 'RUNNING' }));    
+                roundStartRef.current = Date.now();    
+                runLoop(roundData.crashPoint);    
+            }, 5000);    
+        };    
+
+        const runLoop = (targetCrash) => {    
+            const start = Date.now();    
+                
+            const loop = () => {    
+                const now = Date.now();    
+                const elapsed = (now - start) / 1000; // seconds    
+                    
+                // Exponential growth formula: M = e^(0.06 * t)    
+                // 0.06 is a speed factor    
+                let currentMult = Math.pow(Math.E, 0.06 * elapsed * 2); // *2 for speed    
+
+                // Update UI    
+                setGameState(prev => ({ ...prev, multiplier: currentMult }));    
+
+                // Check Crash    
+                if (currentMult >= targetCrash) {    
+                    endRound(targetCrash);    
+                } else {    
+                    animationRef.current = requestAnimationFrame(loop);    
+                }    
+            };    
+            animationRef.current = requestAnimationFrame(loop);    
+        };    
+
+        const endRound = (finalCrash) => {    
+            cancelAnimationFrame(animationRef.current);    
+                
+            // Backend: Resolve bets    
+            gameEngine.resolveRound();    
+                
+            setGameState(prev => ({     
+                ...prev,     
+                status: 'CRASHED',     
+                multiplier: finalCrash     
+            }));    
+
+            // Update History    
+            setHistory(prev => [{ id: Date.now(), point: finalCrash }, ...prev].slice(0, 10));    
+
+            // Auto reload balance if user lost (didn't cash out) so UI reflects loss    
+            if (currentBet && currentBet.status === 'ACTIVE') {    
+                setBalance(db.getBalance(user.phone));    
+            }    
+
+            // Wait 5 seconds then start next round    
+            setTimeout(() => {    
+                startRound();    
+            }, 5000);    
+        };    
+
+        // --- Player Actions ---    
+
+        const handlePlaceBet = () => {    
+            if (gameState.status !== 'PREPARING') return;    
+            try {    
+                const res = gameEngine.placeBet(user.phone, betAmount);    
+                if (res.success) {    
+                    setCurrentBet({ amount: betAmount, status: 'ACTIVE' });    
+                    setBalance(res.newBalance);    
+                }    
+            } catch (err) {    
+                alert(err.message);    
+            }    
+        };    
+
+        const handleCashOut = () => {    
+            if (gameState.status !== 'RUNNING' || !currentBet) return;                
+            const res = gameEngine.cashOut(user.phone, gameState.multiplier);    
+            if (res.success) {    
+                setCurrentBet({ ...currentBet, status: 'WON', cashedOutAt: gameState.multiplier });    
+                setBalance(res.newBalance);    
+            }    
+        };    
+
+        const handleDeposit = () => {    
+            if(depositAmount <= 0) return;    
+            PaymentController.processDeposit(user.phone, depositAmount).then(res => {    
+                if(res.success) {    
+                    const newBal = db.updateBalance(user.phone, depositAmount);    
+                    setBalance(newBal);    
+                    setShowDeposit(false);    
+                    setDepositAmount(0);    
+                    alert("Deposit Successful!");    
+                }    
+            });    
+        };    
+        
+        const handleWithdraw = () => {
+            if (withdrawAmount <= 0 || withdrawAmount > balance) {
+                alert("Invalid or insufficient amount");
+                return;
+            }
+        
+            // Simulate withdraw
+            const newBal = db.updateBalance(user.phone, -withdrawAmount);
+            setBalance(newBal);
+            setShowWithdraw(false);
+            setWithdrawAmount(0);
+            
+            // REQUIRED: Message about delivery time
+            alert(`Withdrawal of $${withdrawAmount} successful! Funds will be delivered within 3 hours.`);
+        };
+
+        // --- Helper: Generate Simulated Players ---
+        const generateBotBets = () => {
+            const bots = [];
+            const colors = ['bg-purple-500', 'bg-blue-500', 'bg-pink-500', 'bg-yellow-500', 'bg-teal-500', 'bg-orange-500'];
+            const names = ['Alex', 'Sarah', 'Mike', 'Jessica', 'Dav88', 'CryptoKing', 'MoonBoy', 'HODLer', 'Whale01', 'Satoshi', 'Vitalik', 'User99', 'BetMaster', 'Lucky7', 'Rocket'];
+            
+            // Generate 12 random bots
+            for(let i=0; i<12; i++) {
+                const randomName = names[Math.floor(Math.random() * names.length)] + "***" + Math.floor(Math.random() * 90 + 10);
+                const randomAmount = (Math.random() * 500 + 10).toFixed(2);
+                const randomColor = colors[Math.floor(Math.random() * colors.length)];
+                
+                bots.push({
+                    name: randomName,
+                    amount: parseFloat(randomAmount),
+                    color: randomColor
+                });
+            }
+            setBotBets(bots);
+        };
+
+        // --- Lifecycle ---    
+        useEffect(() => {    
+            // Start the first round when component mounts
+            generateBotBets(); // Initial bot population
+            startRound();    
+            return () => {    
+                cancelAnimationFrame(animationRef.current);    
+            };    
+        }, []);    
+
+        // --- Helper UI Colors ---    
+        const getStatusColor = () => {    
+            if (gameState.status === 'CRASHED') return 'text-red-500';    
+            if (gameState.status === 'RUNNING') return 'text-white';    
+            return 'text-yellow-500';    
+        };    
+
+        return (    
+            <div className="min-h-screen bg-slate-900 flex flex-col">    
+                {/* Header */}    
+                <header className="bg-slate-800 border-b border-slate-700 p-4 flex justify-between items-center shadow-md">    
+                    <div className="flex items-center gap-3">    
+                        <div className="bg-slate-700 p-2 rounded-lg">    
+                            <i className="fa-solid fa-user text-indigo-400"></i>    
+                        </div>    
+                        <div>    
+                            <p className="text-xs text-slate-400">Logged in as</p>    
+                            <p className="font-semibold text-white">{user.phone}</p>    
+                        </div>    
+                    </div>    
+                        
+                    <div className="flex items-center gap-4">    
+                        <div className="bg-slate-900 px-4 py-2 rounded-lg border border-slate-700 flex items-center gap-2">    
+                            <i className="fa-solid fa-wallet text-green-400"></i>    
+                            <span className="font-mono text-green-400 font-bold">${balance.toFixed(2)}</span>    
+                        </div>    
+                        <button onClick={() => setShowDeposit(true)} className="bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-lg text-sm font-bold transition-colors">    
+                            <i className="fa-solid fa-plus mr-1"></i> Deposit    
+                        </button>    
+                        <button 
+                          onClick={() => setShowWithdraw(true)}
+                          className="bg-red-600 hover:bg-red-700 text-white px-4 py-2 rounded-lg text-sm font-bold transition-colors">
+                          Withdraw
+                        </button>
+                        <button onClick={() => {
+                            localStorage.removeItem('crash_game_user'); // Logout persistence
+                            onLogout(); 
+                        }} className="text-slate-400 hover:text-white">    
+                            <i className="fa-solid fa-right-from-bracket"></i>    
+                        </button>    
+                    </div>    
+                </header>    
+
+                {/* Main Content */}    
+                <main className="flex-grow p-4 flex flex-col lg:flex-row gap-6 max-w-7xl mx-auto w-full">    
+                        
+                    {/* Left Column: Game Area */}    
+                    <div className="flex-grow flex flex-col gap-4">    
+                        {/* The Game */}    
+                        <div className="bg-slate-800 rounded-xl shadow-2xl overflow-hidden border border-slate-700">    
+                            <GameGraph     
+                                multiplier={gameState.multiplier}     
+                                status={gameState.status}     
+                                crashPoint={gameState.crashPoint}    
+                            />    
+                                
+                            {/* Controls */}    
+                            <div className="p-6 bg-slate-800/50">    
+                                <div className="flex flex-col md:flex-row gap-4 items-center justify-between">    
+                                        
+                                    {/* Input Area */}    
+                                    <div className="flex items-center gap-4 w-full md:w-auto">    
+                                        <div className="relative w-full">    
+                                            <label className="absolute -top-2.5 left-3 bg-slate-800 px-1 text-xs text-slate-400">Bet Amount</label>    
+                                            <div className="flex items-center bg-slate-900 border border-slate-700 rounded-lg overflow-hidden">    
+                                                <span className="pl-3 text-slate-400">$</span>    
+                                                <input     
+                                                    type="number"     
+                                                    value={betAmount}     
+                                                    onChange={(e) => setBetAmount(parseFloat(e.target.value))}    
+                                                    disabled={gameState.status === 'RUNNING' || currentBet}    
+                                                    className="w-full bg-transparent text-white p-3 focus:outline-none font-mono"    
+                                                />    
+                                            </div>    
+                                        </div>    
+                                            
+                                        {/* Quick Select Buttons */}    
+                                        <div className="flex gap-2">    
+                                            {[10, 50, 100, 500].map(val => (    
+                                                <button key={val} onClick={() => setBetAmount(val)} className="bg-slate-700 hover:bg-slate-600 text-slate-300 px-3 py-2 rounded text-sm font-bold transition-colors">    
+                                                    {val}    
+                                                </button>    
+                                            ))}    
+                                        </div>    
+                                    </div>    
+
+                                    {/* Action Button */}    
+                                    <button     
+                                        onClick={gameState.status === 'RUNNING' ? handleCashOut : handlePlaceBet}    
+                                        disabled={gameState.status === 'IDLE' || (gameState.status === 'RUNNING' && !currentBet)}    
+                                        className={`    
+                                            w-full md:w-48 h-14 rounded-xl font-black text-xl uppercase tracking-wider transition-all transform active:scale-95 shadow-lg    
+                                            ${gameState.status === 'CRASHED' ? 'bg-slate-700 text-slate-500 cursor-not-allowed' :     
+                                              gameState.status === 'RUNNING' ? 'bg-yellow-500 hover:bg-yellow-400 text-black animate-pulse' :     
+                                              'bg-green-500 hover:bg-green-400 text-black'}    
+                                        `}    
+                                    >    
+                                        {gameState.status === 'RUNNING' ? (currentBet ? 'CASH OUT' : 'WAIT...') :     
+                                         gameState.status === 'CRASHED' ? 'CRASHED' : 'BET'}    
+                                    </button>    
+                                </div>    
+                                    
+                                {/* Provably Fair Hash */}    
+                                <div className="mt-4 flex justify-between items-center text-xs text-slate-500 font-mono bg-slate-900/50 p-2 rounded">    
+                                    <span>Hash: {gameState.hash.substring(0, 20)}...</span>    
+                                    {gameState.status === 'CRASHED' && <span>Seed: {gameEngine.currentRound.seed}</span>}    
+                                </div>    
+                            </div>    
+                        </div>    
+
+                        {/* Recent History */}    
+                        <div className="bg-slate-800 rounded-xl p-4 border border-slate-700">    
+                            <h3 className="text-slate-400 text-sm font-bold uppercase mb-3">Round History</h3>    
+                            <div className="flex gap-2 overflow-x-auto pb-2">    
+                                {history.map((h) => (    
+                                    <div key={h.id} className={`px-3 py-1 rounded font-mono text-sm font-bold min-w-[60px] text-center ${h.point >= 2.0 ? 'bg-green-500/20 text-green-400' : 'bg-red-500/20 text-red-400'}`}>    
+                                        {h.point.toFixed(2)}x    
+                                    </div>    
+                                ))}    
+                                {history.length === 0 && <span className="text-slate-600 text-sm italic">No history yet...</span>}    
+                            </div>    
+                        </div>    
+                    </div>    
+
+                    {/* Right Column: Live Bets */}    
+                    <div className="hidden lg:block w-80">    
+                        <div className="bg-slate-800 rounded-xl border border-slate-700 h-full overflow-hidden flex flex-col">    
+                            <div className="p-4 border-b border-slate-700 bg-slate-800">    
+                                <h3 className="font-bold text-white"><i className="fa-solid fa-users mr-2 text-indigo-400"></i>All Bets</h3>    
+                            </div>    
+                            <div className="flex-grow overflow-y-auto p-4 space-y-3">
+                                
+                                {/* Map Simulated Bots */}
+                                {botBets.map((bot, idx) => (
+                                    <div key={idx} className="flex justify-between items-center text-sm p-2 bg-slate-700/30 rounded">    
+                                        <div className="flex items-center gap-2">    
+                                            <div className={`w-6 h-6 rounded-full ${bot.color} flex items-center justify-center text-xs text-white font-bold`}>
+                                                {bot.name.charAt(0)}
+                                            </div>    
+                                            <span className="text-slate-300">{bot.name}</span>    
+                                        </div>    
+                                        <span className="text-slate-400 font-mono text-xs">${bot.amount.toFixed(2)}</span>    
+                                    </div>
+                                ))}
+                                    
+                                {/* My Bet Highlight */}    
+                                {currentBet && (    
+                                    <div className="flex justify-between items-center text-sm p-3 bg-indigo-900/30 border border-indigo-500/30 rounded animate-pulse">    
+                                        <div className="flex items-center gap-2">    
+                                            <div className="w-6 h-6 rounded-full bg-indigo-500 flex items-center justify-center text-xs text-white font-bold">Me</div>    
+                                            <div>
+                                                <span className="text-indigo-300 font-bold block">You</span>
+                                                {/* REAL-TIME MONEY MULTIPLICATION VISUALIZATION */}
+                                                <span className="text-xs text-green-400 font-mono">
+                                                    ${(currentBet.amount * gameState.multiplier).toFixed(2)}
+                                                </span>
+                                            </div>
+                                        </div>    
+                                        <div className="text-right">    
+                                            <div className="text-indigo-400 font-mono font-bold">${currentBet.amount.toFixed(2)}</div>    
+                                            {currentBet.status === 'WON' && <div className="text-green-400 text-xs">Cashed Out @ {currentBet.cashedOutAt.toFixed(2)}x</div>}    
+                                        </div>    
+                                    </div>    
+                                )}    
+                            </div>    
+                        </div>    
+                    </div>    
+                </main>    
+
+                {/* Deposit Modal */}    
+                {showDeposit && (    
+                    <div className="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center z-50">    
+                        <div className="bg-slate-800 p-6 rounded-xl w-full max-w-sm border border-slate-600 shadow-2xl slide-in">    
+                            <div className="flex justify-between items-center mb-4">    
+                                <h2 className="text-xl font-bold text-white">Deposit Funds</h2>    
+                                <button onClick={() => setShowDeposit(false)} className="text-slate-400 hover:text-white"><i className="fa-solid fa-xmark"></i></button>    
+                            </div>    
+                            <p className="text-sm text-slate-400 mb-4">Secure payment via Paystack (Simulated)</p>    
+                                
+                            <label className="block text-slate-300 text-sm font-bold mb-2">Amount</label>    
+                            <input     
+                                type="number"     
+                                value={depositAmount}    
+                                onChange={(e) => setDepositAmount(parseFloat(e.target.value))}    
+                                className="w-full bg-slate-900 border border-slate-700 rounded-lg p-3 text-white mb-6 focus:outline-none focus:border-indigo-500"    
+                                placeholder="0.00"    
+                            />    
+                                
+                            <button onClick={handleDeposit} className="w-full bg-green-600 hover:bg-green-700 text-white font-bold py-3 rounded-lg transition-colors flex justify-center items-center gap-2">    
+                                <i className="fa-brands fa-google-pay"></i> Pay Now    
+                            </button>    
+                        </div>    
+                    </div>    
+                )}
+
+                {/* Withdraw Modal (New Requirement) */}
+                {showWithdraw && (
+                    <div className="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center z-50">    
+                        <div className="bg-slate-800 p-6 rounded-xl w-full max-w-sm border border-slate-600 shadow-2xl slide-in">    
+                            <div className="flex justify-between items-center mb-4">    
+                                <h2 className="text-xl font-bold text-white">Withdraw Funds</h2>    
+                                <button onClick={() => setShowWithdraw(false)} className="text-slate-400 hover:text-white"><i className="fa-solid fa-xmark"></i></button>    
+                            </div>    
+                            <p className="text-sm text-slate-400 mb-4">Funds will be sent to your registered mobile money.</p>
+                                
+                            <label className="block text-slate-300 text-sm font-bold mb-2">Amount</label>    
+                            <input     
+                                type="number"     
+                                value={withdrawAmount}    
+                                onChange={(e) => setWithdrawAmount(parseFloat(e.target.value))}    
+                                className="w-full bg-slate-900 border border-slate-700 rounded-lg p-3 text-white mb-2 focus:outline-none focus:border-indigo-500"    
+                                placeholder="0.00"    
+                            />
+                            <p className="text-xs text-slate-500 mb-6 text-right">Available: ${balance.toFixed(2)}</p>
+                                
+                            <button onClick={handleWithdraw} className="w-full bg-red-600 hover:bg-red-700 text-white font-bold py-3 rounded-lg transition-colors flex justify-center items-center gap-2">    
+                                <i className="fa-solid fa-money-bill-transfer"></i> Withdraw Now
+                            </button>    
+                        </div>    
+                    </div>
+                )}
+            </div>    
+        );    
+    };    
+
+    // --- Main App Container ---    
+    const App = () => {    
+        const [user, setUser] = useState(null);    
+
+        // PERSISTENCE: Check for existing user session on load
+        useEffect(() => {    
+            const savedUser = localStorage.getItem('crash_game_user');
+            if (savedUser) {
+                setUser(JSON.parse(savedUser));
+            }
+        }, []);    
+
+        return (    
+            user ? <Dashboard user={user} onLogout={() => setUser(null)} /> : <AuthScreen onLogin={setUser} />    
+        );    
+    };    
+
+    const root = ReactDOM.createRoot(document.getElementById('root'));    
+    root.render(<App />);    
+</script>
+
+</body>    
+</html> 
